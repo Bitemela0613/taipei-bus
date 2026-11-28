@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="等公車">
+<meta name="theme-color" content="#1f2a37">
+<title>等公車</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f4f5f7; --card:#fff; --text:#1f2a37; --sub:#6b7280; --line:#e5e7eb; --accent:#0b6bcb; --soon:#c2410c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111418; --card:#1c2128; --text:#e6e8eb; --sub:#9aa3ad; --line:#2a313a; --accent:#5aa9f5; --soon:#fb923c; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; background:var(--bg); padding: calc(env(safe-area-inset-top) + 10px) 12px 8px; z-index:1; }
+  nav { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
+  nav button { flex:none; font:inherit; font-size:17px; padding:10px 14px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--text); }
+  nav button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  #status { font-size:13px; color:var(--sub); margin-top:8px; display:flex; justify-content:space-between; }
+  #status button { font:inherit; color:var(--accent); background:none; border:0; padding:0; }
+  ul { list-style:none; margin:0; padding:0 12px calc(env(safe-area-inset-bottom) + 16px); }
+  li { display:flex; align-items:center; gap:12px; background:var(--card); border-radius:12px; padding:12px 14px; margin-top:8px; }
+  .route { font-size:22px; font-weight:700; min-width:4.2em; }
+  .to { flex:1; font-size:15px; color:var(--sub); }
+  .eta { font-size:20px; font-weight:600; text-align:right; white-space:nowrap; }
+  .eta.soon { color:var(--soon); }
+  .eta.off { font-size:15px; font-weight:400; color:var(--sub); }
+</style>
+</head>
+<body>
+<header>
+  <nav id="tabs" aria-label="選擇站牌"></nav>
+  <div id="status"><span id="time">讀取中…</span><button id="reload" type="button">重新整理</button></div>
+</header>
+<ul id="list" aria-live="polite"></ul>
+<script>
+const SRC = "https://tcgbusfs.blob.core.windows.net/blobbus/GetEstimateTime.gz";
+const STATUS = { "-1": "尚未發車", "-2": "交管不停靠", "-3": "末班車已過", "-4": "今日未營運" };
+let stops = [], eta = new Map(), current = +localStorage.getItem("stop") || 0;
+
+// 秒數 → 顯示文字；回傳 [文字, 排序用數字, 樣式]
+function label(sec) {
+  if (sec == null) return ["無資料", 1e9, "off"];
+  if (sec < 0) return [STATUS[sec] || "無資料", 1e8 - sec, "off"];
+  if (sec < 60) return ["進站中", sec, "soon"];
+  return [Math.floor(sec / 60) + " 分", sec, sec < 180 ? "soon" : ""];
+}
+
+function render() {
+  document.querySelectorAll("#tabs button").forEach((b, i) => b.setAttribute("aria-pressed", i === current));
+  const rows = stops[current].list.map(s => ({ ...s, l: label(eta.get(s.id)) })).sort((a, b) => a.l[1] - b.l[1]);
+  document.getElementById("list").innerHTML = rows.map(r =>
+    `<li><span class="route">${r.route}</span><span class="to">往 ${r.to}</span><span class="eta ${r.l[2]}">${r.l[0]}</span></li>`).join("");
+}
+
+async function load() {
+  const time = document.getElementById("time");
+  try {
+    const res = await fetch(SRC, { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    // 這個檔案是 gzip 壓縮檔，要自己解壓
+    const json = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).json();
+    eta = new Map(json.BusInfo.map(b => [b.StopID, +b.EstimateTime]));
+    time.textContent = "資料時間 " + json.EssentialInfo.UpdateTime.slice(11);
+    render();
+  } catch (e) {
+    time.textContent = "讀取失敗，稍後自動重試（" + e.message + "）";
+  }
+}
+
+(async () => {
+  stops = await (await fetch("stops.json")).json();
+  if (!stops[current]) current = 0;
+  document.getElementById("tabs").innerHTML = stops.map((s, i) => `<button type="button" data-i="${i}">${s.name}</button>`).join("");
+  document.getElementById("tabs").onclick = e => {
+    const i = e.target.dataset.i;
+    if (i == null) return;
+    current = +i; localStorage.setItem("stop", current); render();
+  };
+  document.getElementById("reload").onclick = load;
+  render();
+  load();
+  // 每 30 秒更新；畫面切到背景時不更新，省流量
+  setInterval(() => { if (!document.hidden) load(); }, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>
