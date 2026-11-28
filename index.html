@@ -6,26 +6,26 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="等公車">
-<meta name="theme-color" content="#1f2a37">
+<meta name="theme-color" content="#e9eae6">
 <title>等公車</title>
 <style>
-  :root { color-scheme: light dark; --bg:#f4f5f7; --card:#fff; --text:#1f2a37; --sub:#6b7280; --line:#e5e7eb; --accent:#0b6bcb; --soon:#c2410c; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#111418; --card:#1c2128; --text:#e6e8eb; --sub:#9aa3ad; --line:#2a313a; --accent:#5aa9f5; --soon:#fb923c; } }
+  /* 仿公車站牌電子紙：淺灰底、深灰路線牌、大字 */
+  :root { --bg:#e9eae6; --ink:#2b2d2f; --sub:#515457; --line:#c9cbc6; --pill:#4a4d50; }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; background:var(--bg); color:var(--text); }
-  header { position:sticky; top:0; background:var(--bg); padding: calc(env(safe-area-inset-top) + 10px) 12px 8px; z-index:1; }
+  body { margin:0; font-family: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; background:var(--bg); color:var(--ink); }
+  header { position:sticky; top:0; background:var(--bg); padding: calc(env(safe-area-inset-top) + 10px) 12px 6px; border-bottom:2px solid var(--ink); z-index:1; }
   nav { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
-  nav button { flex:none; font:inherit; font-size:17px; padding:10px 14px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--text); }
-  nav button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
-  #status { font-size:13px; color:var(--sub); margin-top:8px; display:flex; justify-content:space-between; }
-  #status button { font:inherit; color:var(--accent); background:none; border:0; padding:0; }
-  ul { list-style:none; margin:0; padding:0 12px calc(env(safe-area-inset-bottom) + 16px); }
-  li { display:flex; align-items:center; gap:12px; background:var(--card); border-radius:12px; padding:12px 14px; margin-top:8px; }
-  .route { font-size:22px; font-weight:700; min-width:4.2em; }
-  .to { flex:1; font-size:15px; color:var(--sub); }
-  .eta { font-size:20px; font-weight:600; text-align:right; white-space:nowrap; }
-  .eta.soon { color:var(--soon); }
-  .eta.off { font-size:15px; font-weight:400; color:var(--sub); }
+  nav button { flex:none; font:inherit; font-size:18px; padding:8px 14px; border-radius:8px; border:2px solid var(--pill); background:transparent; color:var(--ink); }
+  nav button[aria-pressed="true"] { background:var(--pill); color:#fff; font-weight:700; }
+  #status { font-size:14px; color:var(--sub); margin-top:8px; display:flex; justify-content:space-between; }
+  #status button { font:inherit; color:var(--ink); text-decoration:underline; background:none; border:0; padding:0; }
+  ul { list-style:none; margin:0; padding:0 0 calc(env(safe-area-inset-bottom) + 16px); }
+  li { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px; border-bottom:1px solid var(--line); }
+  .route { background:var(--pill); color:#fff; font-size:30px; font-weight:700; border-radius:12px; padding:4px 14px; min-width:3.4em; text-align:center; white-space:nowrap; }
+  .eta { font-size:44px; font-weight:700; text-align:right; white-space:nowrap; line-height:1.1; }
+  .eta small { font-size:24px; font-weight:600; margin-left:4px; }
+  .eta.soon { font-size:34px; }
+  .eta.off { font-size:26px; font-weight:500; color:var(--sub); }
 </style>
 </head>
 <body>
@@ -44,14 +44,15 @@ function label(sec) {
   if (sec == null) return ["無資料", 1e9, "off"];
   if (sec < 0) return [STATUS[sec] || "無資料", 1e8 - sec, "off"];
   if (sec < 60) return ["進站中", sec, "soon"];
-  return [Math.floor(sec / 60) + " 分", sec, sec < 180 ? "soon" : ""];
+  if (sec < 180) return ["即將進站", sec, "soon"];
+  return [Math.floor(sec / 60) + "<small>分鐘</small>", sec, ""];
 }
 
 function render() {
   document.querySelectorAll("#tabs button").forEach((b, i) => b.setAttribute("aria-pressed", i === current));
   const rows = stops[current].list.map(s => ({ ...s, l: label(eta.get(s.id)) })).sort((a, b) => a.l[1] - b.l[1]);
   document.getElementById("list").innerHTML = rows.map(r =>
-    `<li><span class="route">${r.route}</span><span class="to">往 ${r.to}</span><span class="eta ${r.l[2]}">${r.l[0]}</span></li>`).join("");
+    `<li><span class="route" title="往 ${r.to}">${r.route}</span><span class="eta ${r.l[2]}">${r.l[0]}</span></li>`).join("");
 }
 
 async function load() {
